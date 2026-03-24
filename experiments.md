@@ -63,3 +63,64 @@ Operations:
 - Updated `AGENTS.md` with a milestone commit policy and commit-message template.
 - Added explicit gate that commit action requires per-commit user confirmation.
 - Recorded this workflow decision in `experiments.md`.
+
+## Epoch 4 - 2026-03-24 16:12 CST
+Question:
+- Implement Phase 1 parser MVP with layered single-crate structure, mixed AST/semantic extraction, and `B + graph_index` JSON output.
+
+Answer Summary:
+- Implemented `cargo-rustmap` binary entry and parser pipeline in `src/{cli,workspace,extract,model,emit,error}.rs`.
+- Added strict JSON contract with top-level `workspace/dependencies/crates/graph_index/warnings`.
+- Kept visual node kinds focused on `struct/enum/trait/fn/type/const/static`, with `impl` represented as edge plus node property.
+- Skipped `call` edges in Phase 1 and emitted warnings for unresolved `use/inherit`.
+
+Operations:
+- Added parser dependencies and binary target in `Cargo.toml`.
+- Implemented workspace discovery, extraction, relation resolution, and JSON emission.
+- Added tests for fixture extraction and output behavior under `tests/phase1_parser.rs`.
+- Validated with `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, and a real output run to `/tmp/rustmap_phase1.json`.
+
+## Epoch 5 - 2026-03-24 16:16 CST
+Question:
+- Migrate parser implementation out of root `src` into `artifacts/parser`, while keeping only a single binary entry in root `src/main.rs`.
+
+Answer Summary:
+- Parser modules were relocated to `artifacts/parser/src`.
+- Cargo library target now points to `artifacts/parser/src/lib.rs`.
+- Root `src` keeps only `main.rs` as the binary entry.
+
+Operations:
+- Moved `cli/emit/error/extract/lib/model/workspace` modules from `src/` to `artifacts/parser/src/`.
+- Updated `Cargo.toml` with `[lib] path = "artifacts/parser/src/lib.rs"`.
+- Updated `AGENTS.md` to document parser code location and root entrypoint policy.
+
+## Epoch 6 - 2026-03-24 16:36 CST
+Question:
+- Refine parser JSON payload for enum internals, trait method ownership mapping, compact graph index fields, and free-function signature/type references.
+
+Answer Summary:
+- Added enum variant output with field metadata.
+- Changed struct method output to include ownership source (`inherent` vs `trait`) and linked `trait_id`.
+- Reduced redundant graph node fields; kept compact `id/kind/label` in `graph_index.nodes`.
+- Added `fn_signature` for free functions, including params/return type and resolved `type_id` when possible.
+
+Operations:
+- Updated parser data model in `artifacts/parser/src/model.rs`.
+- Updated extraction logic in `artifacts/parser/src/extract.rs` for enum/method/signature enrichment and compact serialization.
+- Added and adjusted tests in `tests/phase1_parser.rs` for the new JSON behavior.
+- Updated `AGENTS.md` contract section to reflect current Phase 1 JSON contract and deferred `call` edges.
+
+## Epoch 7 - 2026-03-24 16:49 CST
+Question:
+- Add three frontend-oriented JSON enhancements before UI implementation: edge source context, edge-kind grouped index, and warning severity.
+
+Answer Summary:
+- Added `source_context` on each graph edge.
+- Added `graph_index.by_edge_kind` for direct edge-kind lookup.
+- Added `warnings[*].severity` and set current warnings to `warn`.
+
+Operations:
+- Extended schema in `artifacts/parser/src/model.rs` with `GraphEdgeRef`, `GraphEdge.source_context`, `GraphIndex.by_edge_kind`, and `WarningItem.severity`.
+- Updated extraction and graph-index assembly in `artifacts/parser/src/extract.rs`.
+- Updated parser tests in `tests/phase1_parser.rs` to verify the new fields.
+- Regenerated `output/example.json` with the new JSON shape.

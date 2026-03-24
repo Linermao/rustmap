@@ -28,7 +28,7 @@ Current phase constraints:
 
 ### JSON and UI
 - No `schemaVersion` field in Phase 0.
-- v1 relations include declaration graph plus `impl`, `use`, `call`, and `inherit`.
+- v1 relations include `impl`, `use`, and `inherit` (`call` deferred).
 - Frontend JSON upload validation is strict with explicit error messages.
 - v1 frontend interactions include selection, highlight, and basic filtering.
 - Initial performance target is small graphs (about <= 50 nodes).
@@ -51,6 +51,10 @@ Owns:
 - JSON artifact assembly for frontend consumption.
 - Error reporting in fail-fast mode.
 
+Implementation location:
+- Parser Rust code lives under `artifacts/parser/src`.
+- Root `src` is reserved for the binary entry (`src/main.rs`) only.
+
 ### `artifacts/web`
 
 Owns:
@@ -70,6 +74,16 @@ Non-goals in current phase:
 - Parser internals are not consumed by frontend directly.
 - Contract changes should be additive whenever possible.
 - Any breaking contract change must be documented in `AGENTS.md` in the same iteration.
+
+Current JSON shape (Phase 1):
+- Top-level fields: `workspace`, `dependencies`, `crates`, `graph_index`, `warnings`.
+- Nested `crates/modules/items` is the human-readable source-oriented view.
+- `graph_index` is the frontend-optimized view with minimal node payload (`id`, `kind`, `label`) plus `edges`, `by_kind`, `by_container`, `by_edge_kind`.
+- `graph_index.edges` must include `source_context` for UI styling and legend grouping.
+- Enum items must include `enum_variants`.
+- Struct items with trait implementations must include method source mapping (`source=inherent|trait` and `trait_id` when trait-based).
+- Free function items must include `fn_signature` (params and return type with resolved `type_id` when available).
+- `warnings` entries must include `severity` (`warn` in current phase).
 
 ## Development Workflow Gates
 
