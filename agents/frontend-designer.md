@@ -21,7 +21,7 @@
 ## Quality Gates
 
 - Information hierarchy is clear for first-time users.
-- Layout works on desktop and mobile without major friction.
+- Layout quality and density are validated on desktop first for the current phase.
 - Visual system is consistent across typography, spacing, and color usage.
 - Motion and effects support comprehension, not noise.
 

@@ -21,7 +21,7 @@
 ## Quality Gates
 
 - `pnpm lint` and `pnpm build` pass for changed scope.
-- Desktop and mobile behavior remains usable.
+- Desktop behavior remains stable and polished for the accepted viewport range.
 - Graph interactions remain responsive for expected dataset size.
 - No direct dependency on parser internals beyond JSON contract.
 

@@ -124,3 +124,20 @@ Operations:
 - Updated extraction and graph-index assembly in `artifacts/parser/src/extract.rs`.
 - Updated parser tests in `tests/phase1_parser.rs` to verify the new fields.
 - Regenerated `output/example.json` with the new JSON shape.
+
+## Epoch 8 - 2026-03-25 18:42 CST
+Question:
+- Complete the frontend graph phase with robust interaction behavior, crate-level primary filtering, and smoother drag experience for multi-crate scale.
+
+Answer Summary:
+- Implemented a desktop-first RustMap shell with strict artifact upload validation, graph canvas rendering, left-rail filters, and inspector relation navigation.
+- Added crate-first filtering pipeline (`crate -> kind`) and exposed crate filter controls above kind filter.
+- Improved graph interaction stability by hardening d3-force/React Flow state handoff and replacing hard boundary snaps with velocity-based soft rebound.
+- Kept contract consumption strictly additive on existing artifact fields (`crates`, `graph_index.by_container`, `graph_index.edges`).
+
+Operations:
+- Built frontend app architecture under `artifacts/web/src/app`, `components`, `lib`, and `styles` with React Flow + d3-force runtime.
+- Added crate filter state/actions and two-stage graph filtering flow in app state and graph helpers.
+- Updated relation navigation to auto-enable hidden target crate/kind before focus jump.
+- Tuned drag lifecycle to avoid position race conditions and moved bounds handling to a continuous soft force model.
+- Ran frontend verification with `nix develop --command pnpm --dir artifacts/web lint` and `nix develop --command pnpm --dir artifacts/web build`.

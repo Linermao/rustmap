@@ -32,6 +32,7 @@ Current phase constraints:
 - Frontend JSON upload validation is strict with explicit error messages.
 - v1 frontend interactions include selection, highlight, and basic filtering.
 - Initial performance target is small graphs (about <= 50 nodes).
+- Current frontend acceptance is desktop-first; mobile is not a release gate in this phase.
 
 ### Design and Quality Workflow
 - Design input priority: hand-drawn wireframes and reference screenshots; Figma is optional enhancement.
@@ -67,6 +68,7 @@ Non-goals in current phase:
 - Backend API.
 - Online graph persistence.
 - Advanced analytics panels.
+- Full mobile parity with desktop interactions.
 
 ## Contract Policy
 

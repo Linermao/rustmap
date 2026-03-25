@@ -19,7 +19,7 @@
 
 - Verify error handling for invalid or partial JSON input.
 - Verify interaction behavior (selection, zoom, filter, highlight).
-- Verify responsive behavior and baseline accessibility labels.
+- Verify desktop interaction quality and baseline accessibility labels.
 - Verify no hidden assumptions about backend APIs.
 
 ## Prohibited
