@@ -13,6 +13,7 @@ import {
   useEdgesState,
   useNodesState,
 } from "@xyflow/react";
+import { Search, X } from "lucide-react";
 import {
   forwardRef,
   useCallback,
@@ -64,6 +65,13 @@ interface EdgeTooltipState {
   sourceContext: string;
 }
 
+interface SearchNodeCandidate {
+  id: string;
+  label: string;
+  kind: string;
+  score: number;
+}
+
 const nodeTypes: NodeTypes = {
   rustNode: GraphNodeCard,
 };
@@ -107,6 +115,26 @@ function edgeKindLabel(kind: GraphEdgeWithId["kind"]): string {
   return "use";
 }
 
+function resolveNodeZIndex(
+  nodeId: string,
+  selection: NodeSelection,
+  highlightSet: HighlightSet,
+): number {
+  if (selection.nodeId === nodeId) {
+    return 30;
+  }
+
+  if (selection.nodeId !== null && highlightSet.nodeIds.has(nodeId)) {
+    return 20;
+  }
+
+  if (selection.nodeId !== null) {
+    return 2;
+  }
+
+  return 10;
+}
+
 function mapNodes(
   nodes: GraphNode[],
   positions: Map<string, Position>,
@@ -128,6 +156,7 @@ function mapNodes(
       id: node.id,
       type: "rustNode",
       draggable: true,
+      zIndex: resolveNodeZIndex(node.id, selection, highlightSet),
       position,
       data: {
         kind: node.kind,
@@ -205,6 +234,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
     const runtimeRef = useRef<ForceRuntime | null>(null);
     const positionsRef = useRef<Map<string, Position>>(new Map());
     const draggingNodeIdsRef = useRef<Set<string>>(new Set());
+    const pendingTickRafRef = useRef<number | null>(null);
+    const pendingTickPositionsRef = useRef<Map<string, Position> | null>(null);
     const selectionRef = useRef(selection);
     const highlightSetRef = useRef(highlightSet);
 
@@ -216,13 +247,88 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
     const [edgeTooltip, setEdgeTooltip] = useState<EdgeTooltipState | null>(
       null,
     );
+    const [searchQuery, setSearchQuery] = useState("");
 
     const stableNodeTypes = useMemo(() => nodeTypes, []);
+    const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+    const searchCandidates = useMemo<SearchNodeCandidate[]>(() => {
+      if (normalizedSearchQuery.length === 0) {
+        return [];
+      }
+
+      const candidates: SearchNodeCandidate[] = [];
+
+      for (const node of nodes) {
+        const idLower = node.id.toLowerCase();
+        const labelLower = node.label.toLowerCase();
+        const kindLower = node.kind.toLowerCase();
+
+        let score = Number.POSITIVE_INFINITY;
+        if (labelLower === normalizedSearchQuery || idLower === normalizedSearchQuery) {
+          score = 0;
+        } else if (labelLower.startsWith(normalizedSearchQuery)) {
+          score = 1;
+        } else if (idLower.startsWith(normalizedSearchQuery)) {
+          score = 2;
+        } else if (kindLower.startsWith(normalizedSearchQuery)) {
+          score = 3;
+        } else if (labelLower.includes(normalizedSearchQuery)) {
+          score = 4;
+        } else if (idLower.includes(normalizedSearchQuery)) {
+          score = 5;
+        } else if (kindLower.includes(normalizedSearchQuery)) {
+          score = 6;
+        }
+
+        if (!Number.isFinite(score)) {
+          continue;
+        }
+
+        candidates.push({
+          id: node.id,
+          label: node.label,
+          kind: node.kind,
+          score,
+        });
+      }
+
+      candidates.sort((left, right) => {
+        if (left.score !== right.score) {
+          return left.score - right.score;
+        }
+        return left.label.localeCompare(right.label);
+      });
+
+      return candidates.slice(0, 12);
+    }, [nodes, normalizedSearchQuery]);
 
     const fitView = useCallback(() => {
       reactFlowRef.current?.fitView({
         duration: 220,
         padding: 0.14,
+      });
+    }, []);
+
+    const focusNodeById = useCallback((nodeId: string) => {
+      const instance = reactFlowRef.current;
+      if (!instance) {
+        return;
+      }
+
+      const node = instance.getNode(nodeId);
+      const fallbackPosition = positionsRef.current.get(nodeId);
+      if (!node && !fallbackPosition) {
+        return;
+      }
+
+      const width = node?.width ?? 170;
+      const height = node?.height ?? 90;
+      const centerX = (node?.position.x ?? fallbackPosition?.x ?? 0) + width / 2;
+      const centerY = (node?.position.y ?? fallbackPosition?.y ?? 0) + height / 2;
+
+      instance.setCenter(centerX, centerY, {
+        zoom: Math.max(instance.getZoom(), 0.72),
+        duration: 260,
       });
     }, []);
 
@@ -245,7 +351,108 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       runtimeRef.current?.stop();
       runtimeRef.current = null;
       draggingNodeIdsRef.current.clear();
+      if (pendingTickRafRef.current !== null) {
+        cancelAnimationFrame(pendingTickRafRef.current);
+        pendingTickRafRef.current = null;
+      }
+      pendingTickPositionsRef.current = null;
     }, []);
+
+    const commitTickPositions = useCallback(
+      (nextPositions: Map<string, Position>) => {
+        const draggingNodeIds = draggingNodeIdsRef.current;
+        if (draggingNodeIds.size === 0) {
+          positionsRef.current = nextPositions;
+          setFlowNodes((currentNodes) => {
+            let changed = false;
+            const nextNodes = currentNodes.map((node) => {
+              const nextPosition = nextPositions.get(node.id);
+              if (!nextPosition || !isFinitePosition(nextPosition)) {
+                return node;
+              }
+
+              if (
+                node.position.x === nextPosition.x &&
+                node.position.y === nextPosition.y
+              ) {
+                return node;
+              }
+
+              changed = true;
+              return {
+                ...node,
+                position: nextPosition,
+              };
+            });
+
+            return changed ? nextNodes : currentNodes;
+          });
+          return;
+        }
+
+        const mergedPositions = new Map(positionsRef.current);
+        for (const [nodeId, position] of nextPositions.entries()) {
+          if (!draggingNodeIds.has(nodeId)) {
+            mergedPositions.set(nodeId, position);
+          }
+        }
+
+        for (const draggingNodeId of draggingNodeIds) {
+          const pinnedPosition = positionsRef.current.get(draggingNodeId);
+          if (pinnedPosition && isFinitePosition(pinnedPosition)) {
+            mergedPositions.set(draggingNodeId, pinnedPosition);
+          }
+        }
+
+        positionsRef.current = mergedPositions;
+        setFlowNodes((currentNodes) =>
+          currentNodes.map((node) => {
+            if (draggingNodeIds.has(node.id)) {
+              return node;
+            }
+
+            const nextPosition = mergedPositions.get(node.id);
+            if (!nextPosition || !isFinitePosition(nextPosition)) {
+              return node;
+            }
+
+            if (
+              node.position.x === nextPosition.x &&
+              node.position.y === nextPosition.y
+            ) {
+              return node;
+            }
+
+            return {
+              ...node,
+              position: nextPosition,
+            };
+          }),
+        );
+      },
+      [setFlowNodes],
+    );
+
+    const scheduleTickCommit = useCallback(
+      (nextPositions: Map<string, Position>) => {
+        pendingTickPositionsRef.current = nextPositions;
+
+        if (pendingTickRafRef.current !== null) {
+          return;
+        }
+
+        pendingTickRafRef.current = requestAnimationFrame(() => {
+          pendingTickRafRef.current = null;
+          const latestPositions = pendingTickPositionsRef.current;
+          pendingTickPositionsRef.current = null;
+          if (!latestPositions) {
+            return;
+          }
+          commitTickPositions(latestPositions);
+        });
+      },
+      [commitTickPositions],
+    );
 
     const resolveDragPosition = useCallback(
       (nodeId: string, position: Position): Position => {
@@ -267,35 +474,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       ref,
       () => ({
         fitView,
-        focusNode: (nodeId: string) => {
-          const instance = reactFlowRef.current;
-          if (!instance) {
-            return;
-          }
-
-          const node = instance.getNode(nodeId);
-          const fallbackPosition = positionsRef.current.get(nodeId);
-          if (!node && !fallbackPosition) {
-            return;
-          }
-
-          const width = node?.width ?? 170;
-          const height = node?.height ?? 90;
-          const centerX = (node?.position.x ?? fallbackPosition?.x ?? 0) + width / 2;
-          const centerY = (node?.position.y ?? fallbackPosition?.y ?? 0) + height / 2;
-
-          instance.setCenter(centerX, centerY, {
-            zoom: Math.max(instance.getZoom(), 0.72),
-            duration: 260,
-          });
-        },
+        focusNode: focusNodeById,
         resetLayout: () => {
           positionsRef.current.clear();
           stopRuntime();
           setLayoutNonce((prev) => prev + 1);
         },
       }),
-      [fitView, stopRuntime],
+      [fitView, focusNodeById, stopRuntime],
     );
 
     useEffect(() => {
@@ -329,54 +515,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
         existingPositions: positionsRef.current,
         width: layoutWidth,
         height: layoutHeight,
-        onTick: (nextPositions) => {
-          const draggingNodeIds = draggingNodeIdsRef.current;
-          if (draggingNodeIds.size === 0) {
-            positionsRef.current = nextPositions;
-            syncNodePresentation(nextPositions);
-            return;
-          }
-
-          const mergedPositions = new Map(positionsRef.current);
-          for (const [nodeId, position] of nextPositions.entries()) {
-            if (!draggingNodeIds.has(nodeId)) {
-              mergedPositions.set(nodeId, position);
-            }
-          }
-
-          for (const draggingNodeId of draggingNodeIds) {
-            const pinnedPosition = positionsRef.current.get(draggingNodeId);
-            if (pinnedPosition && isFinitePosition(pinnedPosition)) {
-              mergedPositions.set(draggingNodeId, pinnedPosition);
-            }
-          }
-
-          positionsRef.current = mergedPositions;
-          setFlowNodes((currentNodes) =>
-            currentNodes.map((node) => {
-              if (draggingNodeIds.has(node.id)) {
-                return node;
-              }
-
-              const nextPosition = mergedPositions.get(node.id);
-              if (!nextPosition || !isFinitePosition(nextPosition)) {
-                return node;
-              }
-
-              if (
-                node.position.x === nextPosition.x &&
-                node.position.y === nextPosition.y
-              ) {
-                return node;
-              }
-
-              return {
-                ...node,
-                position: nextPosition,
-              };
-            }),
-          );
-        },
+        onTick: scheduleTickCommit,
       });
 
       if (!runtime) {
@@ -406,19 +545,35 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       setFlowNodes,
       stopRuntime,
       syncNodePresentation,
+      scheduleTickCommit,
     ]);
 
     useEffect(() => {
       setFlowNodes((currentNodes) =>
-        currentNodes.map((node) => ({
-          ...node,
-          data: {
-            ...node.data,
-            selected: selection.nodeId === node.id,
-            dimmed:
-              selection.nodeId !== null && !highlightSet.nodeIds.has(node.id),
-          },
-        })),
+        currentNodes.map((node) => {
+          const nextSelected = selection.nodeId === node.id;
+          const nextDimmed =
+            selection.nodeId !== null && !highlightSet.nodeIds.has(node.id);
+          const nextZIndex = resolveNodeZIndex(node.id, selection, highlightSet);
+
+          if (
+            node.data.selected === nextSelected &&
+            node.data.dimmed === nextDimmed &&
+            node.zIndex === nextZIndex
+          ) {
+            return node;
+          }
+
+          return {
+            ...node,
+            zIndex: nextZIndex,
+            data: {
+              ...node.data,
+              selected: nextSelected,
+              dimmed: nextDimmed,
+            },
+          };
+        }),
       );
       setFlowEdges(mapEdges(edges, selection, highlightSet));
     }, [edges, highlightSet, selection, setFlowEdges, setFlowNodes]);
@@ -532,8 +687,87 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(
       [],
     );
 
+    const selectSearchCandidate = useCallback(
+      (nodeId: string) => {
+        onSelectNode(nodeId);
+        focusNodeById(nodeId);
+        setSearchQuery("");
+      },
+      [focusNodeById, onSelectNode],
+    );
+
     return (
       <section className={graphCanvasTw.root} ref={canvasRef}>
+        {hasArtifact ? (
+          <div className={graphCanvasTw.searchWrap}>
+            <div className={graphCanvasTw.searchInputWrap}>
+              <Search className={graphCanvasTw.searchIcon} />
+              <input
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && searchCandidates.length > 0) {
+                    event.preventDefault();
+                    selectSearchCandidate(searchCandidates[0].id);
+                    return;
+                  }
+
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    setSearchQuery("");
+                  }
+                }}
+                className={graphCanvasTw.searchInput}
+                placeholder="Search node by label, id, or kind"
+                aria-label="Search node"
+              />
+              {searchQuery.length > 0 ? (
+                <button
+                  type="button"
+                  className={graphCanvasTw.searchClear}
+                  onClick={() => {
+                    setSearchQuery("");
+                  }}
+                  aria-label="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            {normalizedSearchQuery.length > 0 ? (
+              <div className={graphCanvasTw.searchResultPanel}>
+                {searchCandidates.length === 0 ? (
+                  <p className={graphCanvasTw.searchEmpty}>No matching node in current canvas.</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {searchCandidates.map((candidate) => (
+                      <li key={candidate.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            selectSearchCandidate(candidate.id);
+                          }}
+                          className={graphCanvasTw.searchResultItem}
+                          title={`${candidate.label} (${candidate.kind})`}
+                        >
+                          <div className={graphCanvasTw.searchResultTop}>
+                            <p className={graphCanvasTw.searchResultLabel}>{candidate.label}</p>
+                            <span className={graphCanvasTw.searchResultKind}>{candidate.kind}</span>
+                          </div>
+                          <p className={graphCanvasTw.searchResultId}>{candidate.id}</p>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {!hasArtifact ? (
           <div className={graphCanvasTw.emptyState}>
             <div className={graphCanvasTw.emptyInner}>

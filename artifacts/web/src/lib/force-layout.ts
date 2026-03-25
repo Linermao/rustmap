@@ -38,21 +38,40 @@ interface ForceRuntimeInput {
   onTick: (positions: Map<string, Position>) => void
 }
 
-export const FORCE_LAYOUT_TUNING = {
+interface ForceLayoutTuning {
+  chargeStrength: number
+  chargeDistanceMin: number
+  chargeDistanceMax: number
+  chargeTheta: number
+  linkDistance: number
+  linkStrength: number
+  collisionRadius: number
+  alphaMin: number
+  alphaDecay: number
+  velocityDecay: number
+  boundsStrength: number
+  maxBoundsPush: number
+}
+
+export const FORCE_LAYOUT_TUNING: ForceLayoutTuning = {
   // More negative => stronger node-to-node repulsion.
   chargeStrength: -640,
+  chargeDistanceMin: 10,
+  chargeDistanceMax: 560,
+  chargeTheta: 0.9,
   // Higher distance/strength => tighter edge-constrained grouping.
   linkDistance: 250,
   linkStrength: 0.34,
   // Collision radius for overlap prevention.
   collisionRadius: 58,
   // Global simulation damping.
+  alphaMin: 0.018,
   alphaDecay: 0.035,
   velocityDecay: 0.35,
   // Soft boundary force (velocity-based), keeps rebound continuous.
   boundsStrength: 0.22,
   maxBoundsPush: 56,
-} as const
+}
 
 const FORCE_LAYOUT_BOUNDS = {
   horizontalPadding: 124,
@@ -64,6 +83,44 @@ interface LayoutBounds {
   maxX: number
   minY: number
   maxY: number
+}
+
+function resolveForceLayoutTuning(nodeCount: number): ForceLayoutTuning {
+  if (nodeCount >= 220) {
+    return {
+      chargeStrength: -280,
+      chargeDistanceMin: 10,
+      chargeDistanceMax: 420,
+      chargeTheta: 1,
+      linkDistance: 150,
+      linkStrength: 0.22,
+      collisionRadius: 42,
+      alphaMin: 0.03,
+      alphaDecay: 0.06,
+      velocityDecay: 0.46,
+      boundsStrength: 0.2,
+      maxBoundsPush: 34,
+    }
+  }
+
+  if (nodeCount >= 120) {
+    return {
+      chargeStrength: -340,
+      chargeDistanceMin: 10,
+      chargeDistanceMax: 500,
+      chargeTheta: 0.95,
+      linkDistance: 180,
+      linkStrength: 0.26,
+      collisionRadius: 48,
+      alphaMin: 0.024,
+      alphaDecay: 0.05,
+      velocityDecay: 0.42,
+      boundsStrength: 0.2,
+      maxBoundsPush: 40,
+    }
+  }
+
+  return FORCE_LAYOUT_TUNING
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -197,6 +254,8 @@ export function createForceRuntime(input: ForceRuntimeInput): ForceRuntime | nul
     return null
   }
 
+  const tuning = resolveForceLayoutTuning(nodes.length)
+
   const bounds = createLayoutBounds(width, height)
   const centerFallback: Position = {
     x: width / 2,
@@ -228,30 +287,35 @@ export function createForceRuntime(input: ForceRuntimeInput): ForceRuntime | nul
 
   const simulation = forceSimulation(forceNodes)
     .alpha(1)
-    .alphaDecay(FORCE_LAYOUT_TUNING.alphaDecay)
-    .velocityDecay(FORCE_LAYOUT_TUNING.velocityDecay)
+    .alphaMin(tuning.alphaMin)
+    .alphaDecay(tuning.alphaDecay)
+    .velocityDecay(tuning.velocityDecay)
     .force(
       'charge',
-      forceManyBody<ForceNode>().strength(FORCE_LAYOUT_TUNING.chargeStrength),
+      forceManyBody<ForceNode>()
+        .strength(tuning.chargeStrength)
+        .distanceMin(tuning.chargeDistanceMin)
+        .distanceMax(tuning.chargeDistanceMax)
+        .theta(tuning.chargeTheta),
     )
     .force(
       'link',
       forceLink<ForceNode, ForceLink>(forceLinks)
         .id((node) => node.id)
-        .distance(FORCE_LAYOUT_TUNING.linkDistance)
-        .strength(FORCE_LAYOUT_TUNING.linkStrength),
+        .distance(tuning.linkDistance)
+        .strength(tuning.linkStrength),
     )
     .force(
       'collide',
-      forceCollide<ForceNode>(FORCE_LAYOUT_TUNING.collisionRadius),
+      forceCollide<ForceNode>(tuning.collisionRadius),
     )
     .force('center', forceCenter<ForceNode>(width / 2, height / 2))
     .force(
       'bounds',
       createSoftBoundsForce(
         bounds,
-        FORCE_LAYOUT_TUNING.boundsStrength,
-        FORCE_LAYOUT_TUNING.maxBoundsPush,
+        tuning.boundsStrength,
+        tuning.maxBoundsPush,
       ),
     )
 
@@ -270,9 +334,6 @@ export function createForceRuntime(input: ForceRuntimeInput): ForceRuntime | nul
   }
 
   simulation.on('tick', () => {
-    for (const node of forceNodes) {
-      normalizeNode(node, fallbackPositions.get(node.id) ?? centerFallback)
-    }
     onTick(getPositions())
   })
 
