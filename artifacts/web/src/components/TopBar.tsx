@@ -1,4 +1,4 @@
-import { MoonStar, SunMedium, Upload, LocateFixed, RefreshCcw, CircleX } from 'lucide-react'
+import { MoonStar, SunMedium, Upload, LocateFixed, RefreshCcw, CircleX, ExternalLink } from 'lucide-react'
 import { useRef } from 'react'
 import { buttonVariants, iconButtonVariants } from '../styles/ui.styles'
 import { topBarTw } from '../styles/top-bar.styles'
@@ -104,6 +104,18 @@ export function TopBar({
         >
           <CircleX className="h-4 w-4" />
         </button>
+
+        <a
+          href="https://github.com/Linermao/rustmap"
+          target="_blank"
+          rel="noreferrer noopener"
+          className={cn(buttonVariants({ variant: 'surface' }), 'h-9 px-2.5 py-1')}
+          title="Open GitHub repository"
+          aria-label="Open GitHub repository"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          GitHub
+        </a>
 
         <button
           type="button"

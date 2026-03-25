@@ -1,4 +1,4 @@
-use core_types::{display_name, Role, User};
+use core_types::{display_name, Role, User, UserMarker};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -8,9 +8,12 @@ struct UserReport {
 }
 
 fn build_report(user: &User) -> UserReport {
+    let _marker = UserMarker;
+    let report_line = user.report_line();
+    let display = display_name(user);
     UserReport {
-        label: display_name(user),
-        is_admin: matches!(user.role, Role::Admin),
+        label: format!("{report_line} | {display}"),
+        is_admin: user.is_admin() && matches!(user.role, Role::Admin),
     }
 }
 

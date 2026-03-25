@@ -84,6 +84,10 @@ function edgeColor(kind: GraphEdgeWithId["kind"]): string {
     return "hsl(var(--rm-kind-struct))";
   }
 
+  if (kind === "call") {
+    return "hsl(var(--rm-accent))";
+  }
+
   return "hsl(var(--rm-text-tertiary))";
 }
 
@@ -93,7 +97,11 @@ function edgeKindLabel(kind: GraphEdgeWithId["kind"]): string {
   }
 
   if (kind === "inherit") {
-    return "inherit";
+    return "inherit trait";
+  }
+
+  if (kind === "call") {
+    return "call";
   }
 
   return "use";

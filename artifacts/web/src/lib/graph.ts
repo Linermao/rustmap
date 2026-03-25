@@ -17,6 +17,33 @@ export interface GraphEdgeWithId extends GraphEdge {
   id: string
 }
 
+export type CallAdjacency = Map<string, string[]>
+
+export interface CallTraceLevel {
+  depth: number
+  nodeIds: string[]
+}
+
+export interface CallTraceResult {
+  levels: CallTraceLevel[]
+  totalUniqueNodes: number
+}
+
+export interface CallSubgraphResult {
+  nodes: GraphNode[]
+  edges: GraphEdgeWithId[]
+  nodeIds: Set<string>
+  levels: CallTraceLevel[]
+  totalUniqueNodes: number
+}
+
+export interface StructMethodSubgraphResult {
+  nodes: GraphNode[]
+  edges: GraphEdgeWithId[]
+  nodeIds: Set<string>
+  totalMethods: number
+}
+
 export function createGraphEdgeId(edge: GraphEdge, index: number): string {
   return `${edge.kind}:${edge.from}->${edge.to}:${index}`
 }
@@ -26,6 +53,198 @@ export function withEdgeIds(edges: GraphEdge[]): GraphEdgeWithId[] {
     ...edge,
     id: createGraphEdgeId(edge, index),
   }))
+}
+
+export function buildCallAdjacency(
+  edges: Array<Pick<GraphEdge, 'kind' | 'from' | 'to'>>,
+): CallAdjacency {
+  const adjacencySet = new Map<string, Set<string>>()
+
+  for (const edge of edges) {
+    if (edge.kind !== 'call') {
+      continue
+    }
+
+    let peers = adjacencySet.get(edge.from)
+    if (!peers) {
+      peers = new Set<string>()
+      adjacencySet.set(edge.from, peers)
+    }
+    peers.add(edge.to)
+  }
+
+  return new Map(
+    Array.from(adjacencySet.entries()).map(([from, peers]) => [
+      from,
+      Array.from(peers),
+    ]),
+  )
+}
+
+export function traceDownstreamCalls(
+  adjacency: CallAdjacency,
+  startId: string,
+  maxDepth: number,
+): CallTraceResult {
+  const depthCap = Number.isFinite(maxDepth)
+    ? Math.max(1, Math.min(6, Math.floor(maxDepth)))
+    : 1
+
+  const visited = new Set<string>([startId])
+  const levels: CallTraceLevel[] = []
+
+  let frontier = [startId]
+
+  for (let depth = 1; depth <= depthCap; depth += 1) {
+    const nextLevel: string[] = []
+
+    for (const nodeId of frontier) {
+      const peers = adjacency.get(nodeId)
+      if (!peers) {
+        continue
+      }
+
+      for (const peerId of peers) {
+        if (visited.has(peerId)) {
+          continue
+        }
+        visited.add(peerId)
+        nextLevel.push(peerId)
+      }
+    }
+
+    if (nextLevel.length === 0) {
+      break
+    }
+
+    levels.push({
+      depth,
+      nodeIds: nextLevel,
+    })
+    frontier = nextLevel
+  }
+
+  return {
+    levels,
+    totalUniqueNodes: visited.size - 1,
+  }
+}
+
+export function buildCallSubgraph(
+  graphNodes: GraphNode[],
+  graphEdges: GraphEdgeWithId[],
+  adjacency: CallAdjacency,
+  rootNodeId: string | null,
+  depth: number,
+): CallSubgraphResult {
+  if (!rootNodeId) {
+    return {
+      nodes: [],
+      edges: [],
+      nodeIds: new Set<string>(),
+      levels: [],
+      totalUniqueNodes: 0,
+    }
+  }
+
+  const rootExists = graphNodes.some((node) => node.id === rootNodeId)
+  if (!rootExists) {
+    return {
+      nodes: [],
+      edges: [],
+      nodeIds: new Set<string>(),
+      levels: [],
+      totalUniqueNodes: 0,
+    }
+  }
+
+  const trace = traceDownstreamCalls(adjacency, rootNodeId, depth)
+  const nodeIds = new Set<string>([rootNodeId])
+
+  for (const level of trace.levels) {
+    for (const nodeId of level.nodeIds) {
+      nodeIds.add(nodeId)
+    }
+  }
+
+  return {
+    nodes: graphNodes.filter((node) => nodeIds.has(node.id)),
+    edges: graphEdges.filter(
+      (edge) =>
+        edge.kind === 'call' && nodeIds.has(edge.from) && nodeIds.has(edge.to),
+    ),
+    nodeIds,
+    levels: trace.levels,
+    totalUniqueNodes: trace.totalUniqueNodes,
+  }
+}
+
+export function buildStructMethodSubgraph(
+  graphNodes: GraphNode[],
+  graphEdges: GraphEdgeWithId[],
+  itemIndex: Map<string, RustItem>,
+  structNodeId: string | null,
+): StructMethodSubgraphResult {
+  if (!structNodeId) {
+    return {
+      nodes: [],
+      edges: [],
+      nodeIds: new Set<string>(),
+      totalMethods: 0,
+    }
+  }
+
+  const rootNode = graphNodes.find((node) => node.id === structNodeId)
+  if (!rootNode || rootNode.kind !== 'struct') {
+    return {
+      nodes: [],
+      edges: [],
+      nodeIds: new Set<string>(),
+      totalMethods: 0,
+    }
+  }
+
+  const methodNodeIds = new Set<string>()
+  const structItem = itemIndex.get(structNodeId)
+
+  if (structItem && Array.isArray(structItem.methods)) {
+    for (const method of structItem.methods) {
+      if (method.method_id) {
+        methodNodeIds.add(method.method_id)
+      }
+    }
+  }
+
+  for (const edge of graphEdges) {
+    if (edge.kind !== 'contain' || edge.from !== structNodeId) {
+      continue
+    }
+    if (graphNodes.some((node) => node.id === edge.to && node.kind === 'method')) {
+      methodNodeIds.add(edge.to)
+    }
+  }
+
+  const nodeIds = new Set<string>([structNodeId])
+  for (const nodeId of methodNodeIds) {
+    nodeIds.add(nodeId)
+  }
+
+  const nodes = graphNodes.filter((node) => nodeIds.has(node.id))
+  const edges = graphEdges.filter(
+    (edge) =>
+      edge.kind === 'contain' &&
+      edge.from === structNodeId &&
+      nodeIds.has(edge.from) &&
+      nodeIds.has(edge.to),
+  )
+  const totalMethods = nodes.filter((node) => node.kind === 'method').length
+
+  return {
+    nodes,
+    edges,
+    nodeIds,
+    totalMethods,
+  }
 }
 
 export function buildItemIndex(artifact: ArtifactContract): Map<string, RustItem> {
@@ -170,7 +389,6 @@ export function computeHighlightSet(
 
 function buildRelationSummary(
   selectedNodeId: string,
-  selectedNodeKind: string,
   nodeKindIndex: Map<string, string>,
   edges: GraphEdgeWithId[],
 ): RelationSummaryItem[] {
@@ -188,7 +406,9 @@ function buildRelationSummary(
       relationLabel = 'impl trait'
     } else if (edge.kind === 'inherit') {
       relationLabel = 'inherit trait'
-    } else if (edge.kind === 'use' && selectedNodeKind === 'struct' && peerKind === 'struct') {
+    } else if (edge.kind === 'call') {
+      relationLabel = 'call'
+    } else if (edge.kind === 'contain') {
       relationLabel = 'contain'
     } else if (edge.kind === 'use') {
       relationLabel = 'use'
@@ -235,7 +455,7 @@ export function buildInspectorViewModel(
   const nodeKindIndex = new Map(
     artifact.graph_index.nodes.map((graphNode) => [graphNode.id, graphNode.kind]),
   )
-  const relations = buildRelationSummary(selectedNodeId, node.kind, nodeKindIndex, edgeList)
+  const relations = buildRelationSummary(selectedNodeId, nodeKindIndex, edgeList)
   const relationCountByLabel = relations.reduce<Record<string, number>>((acc, relation) => {
     acc[relation.relationLabel] = (acc[relation.relationLabel] ?? 0) + 1
     return acc

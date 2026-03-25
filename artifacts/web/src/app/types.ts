@@ -14,6 +14,19 @@ export interface NodeSelection {
 
 export type KindFilterState = Record<string, boolean>
 export type CrateFilterState = Record<string, boolean>
+export type GraphViewMode = 'main' | 'struct_methods' | 'call_subgraph'
+
+export type CallSubgraphReturnMode = 'main' | 'struct_methods'
+
+export interface CallSubgraphState {
+  rootNodeId: string | null
+  depth: number
+  returnMode: CallSubgraphReturnMode
+}
+
+export interface StructMethodViewState {
+  structNodeId: string | null
+}
 
 export interface HighlightSet {
   nodeIds: Set<string>
@@ -28,9 +41,12 @@ export interface ArtifactState {
 }
 
 export interface GraphViewState {
+  viewMode: GraphViewMode
   selection: NodeSelection
   crateFilter: CrateFilterState
   kindFilter: KindFilterState
+  structMethodView: StructMethodViewState
+  callSubgraph: CallSubgraphState
 }
 
 export interface UiState {
@@ -121,6 +137,32 @@ export type AppAction =
       payload: {
         crate: string
       }
+    }
+  | {
+      type: 'method-view/open-for-struct'
+      payload: {
+        structNodeId: string
+        focusNodeId?: string
+      }
+    }
+  | {
+      type: 'method-view/close'
+    }
+  | {
+      type: 'call-view/open-from-method'
+      payload: {
+        rootNodeId: string
+        returnMode: CallSubgraphReturnMode
+      }
+    }
+  | {
+      type: 'call-view/set-depth'
+      payload: {
+        depth: number
+      }
+    }
+  | {
+      type: 'call-view/close'
     }
   | {
       type: 'ui/theme-set'

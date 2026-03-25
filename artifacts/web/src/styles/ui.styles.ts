@@ -93,6 +93,11 @@ export const kindThemeMap: Record<string, { text: string; softBg: string }> = {
     softBg:
       'color-mix(in oklab, hsl(var(--rm-kind-fn)) 17%, hsl(var(--rm-surface)))',
   },
+  method: {
+    text: 'hsl(var(--rm-kind-fn))',
+    softBg:
+      'color-mix(in oklab, hsl(var(--rm-kind-fn)) 24%, hsl(var(--rm-surface)))',
+  },
   type: {
     text: 'hsl(var(--rm-kind-module))',
     softBg:

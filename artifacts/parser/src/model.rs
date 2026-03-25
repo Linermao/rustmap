@@ -43,16 +43,28 @@ pub struct ItemView {
     pub container: String,
     pub file: String,
     pub span: SourceSpan,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub struct_shape: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub struct_fields: Vec<StructFieldView>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub enum_variants: Vec<EnumVariantView>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<MethodView>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub trait_methods: Vec<String>,
+    pub trait_methods: Vec<TraitMethodView>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub impl_details: Vec<ImplDetail>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fn_signature: Option<FnSignatureView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trait_id: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -83,11 +95,35 @@ pub struct VariantFieldView {
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
+pub struct StructFieldView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    pub visibility: String,
+    pub type_expr: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_id: Option<String>,
+    #[serde(skip_serializing)]
+    pub target_hint: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct MethodView {
     pub name: String,
     pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trait_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method_id: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TraitMethodView {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receiver: Option<String>,
+    pub fn_signature: FnSignatureView,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]

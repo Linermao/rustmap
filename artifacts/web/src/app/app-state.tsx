@@ -14,6 +14,10 @@ import type {
 import { applyTheme, persistTheme, resolveInitialTheme } from '../lib/theme'
 import { AppStateContext } from './app-state-context'
 
+const CALL_SUBGRAPH_DEPTH_MIN = 1
+const CALL_SUBGRAPH_DEPTH_MAX = 6
+const CALL_SUBGRAPH_DEPTH_DEFAULT = 3
+
 function buildKindFilter(kinds: string[]): KindFilterState {
   return kinds.reduce<KindFilterState>((acc, kind) => {
     acc[kind] = true
@@ -46,11 +50,20 @@ function createInitialState(): AppState {
       errorMessage: null,
     },
     graphView: {
+      viewMode: 'main',
       selection: {
         nodeId: null,
       },
       crateFilter: {},
       kindFilter: {},
+      structMethodView: {
+        structNodeId: null,
+      },
+      callSubgraph: {
+        rootNodeId: null,
+        depth: CALL_SUBGRAPH_DEPTH_DEFAULT,
+        returnMode: 'main',
+      },
     },
     ui: {
       theme: resolveInitialTheme(),
@@ -60,6 +73,17 @@ function createInitialState(): AppState {
 
 function toggleTheme(theme: ThemeMode): ThemeMode {
   return theme === 'light' ? 'dark' : 'light'
+}
+
+function clampCallSubgraphDepth(depth: number): number {
+  if (!Number.isFinite(depth)) {
+    return CALL_SUBGRAPH_DEPTH_DEFAULT
+  }
+
+  return Math.max(
+    CALL_SUBGRAPH_DEPTH_MIN,
+    Math.min(CALL_SUBGRAPH_DEPTH_MAX, Math.floor(depth)),
+  )
 }
 
 function appReducer(state: AppState, action: AppAction): AppState {
@@ -90,11 +114,20 @@ function appReducer(state: AppState, action: AppAction): AppState {
           errorMessage: null,
         },
         graphView: {
+          viewMode: 'main',
           selection: {
             nodeId: null,
           },
           crateFilter: buildCrateFilter(allCrates),
           kindFilter: buildKindFilter(allKinds),
+          structMethodView: {
+            structNodeId: null,
+          },
+          callSubgraph: {
+            rootNodeId: null,
+            depth: CALL_SUBGRAPH_DEPTH_DEFAULT,
+            returnMode: 'main',
+          },
         },
       }
     }
@@ -109,11 +142,20 @@ function appReducer(state: AppState, action: AppAction): AppState {
           errorMessage: action.payload.message,
         },
         graphView: {
+          viewMode: 'main',
           selection: {
             nodeId: null,
           },
           crateFilter: {},
           kindFilter: {},
+          structMethodView: {
+            structNodeId: null,
+          },
+          callSubgraph: {
+            rootNodeId: null,
+            depth: CALL_SUBGRAPH_DEPTH_DEFAULT,
+            returnMode: 'main',
+          },
         },
       }
     }
@@ -316,6 +358,84 @@ function appReducer(state: AppState, action: AppAction): AppState {
         graphView: {
           ...state.graphView,
           crateFilter: nextFilter,
+        },
+      }
+    }
+
+    case 'method-view/open-for-struct': {
+      const nextSelectionNodeId =
+        action.payload.focusNodeId ?? action.payload.structNodeId
+
+      return {
+        ...state,
+        graphView: {
+          ...state.graphView,
+          viewMode: 'struct_methods',
+          selection: {
+            nodeId: nextSelectionNodeId,
+          },
+          structMethodView: {
+            structNodeId: action.payload.structNodeId,
+          },
+        },
+      }
+    }
+
+    case 'method-view/close': {
+      return {
+        ...state,
+        graphView: {
+          ...state.graphView,
+          viewMode: 'main',
+          structMethodView: {
+            structNodeId: null,
+          },
+        },
+      }
+    }
+
+    case 'call-view/open-from-method': {
+      return {
+        ...state,
+        graphView: {
+          ...state.graphView,
+          viewMode: 'call_subgraph',
+          selection: {
+            nodeId: action.payload.rootNodeId,
+          },
+          callSubgraph: {
+            rootNodeId: action.payload.rootNodeId,
+            depth: CALL_SUBGRAPH_DEPTH_DEFAULT,
+            returnMode: action.payload.returnMode,
+          },
+        },
+      }
+    }
+
+    case 'call-view/set-depth': {
+      return {
+        ...state,
+        graphView: {
+          ...state.graphView,
+          callSubgraph: {
+            ...state.graphView.callSubgraph,
+            depth: clampCallSubgraphDepth(action.payload.depth),
+          },
+        },
+      }
+    }
+
+    case 'call-view/close': {
+      return {
+        ...state,
+        graphView: {
+          ...state.graphView,
+          viewMode: state.graphView.callSubgraph.returnMode,
+          callSubgraph: {
+            ...state.graphView.callSubgraph,
+            rootNodeId: null,
+            returnMode: 'main',
+          },
         },
       }
     }

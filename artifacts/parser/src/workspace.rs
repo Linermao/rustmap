@@ -12,7 +12,7 @@ pub struct WorkspaceMember {
     pub name: String,
     pub manifest_path: PathBuf,
     pub crate_root: PathBuf,
-    pub src_dir: PathBuf,
+    pub source_roots: Vec<PathBuf>,
     pub rust_files: Vec<PathBuf>,
 }
 
@@ -73,13 +73,39 @@ fn build_snapshot(metadata: Metadata) -> Result<WorkspaceSnapshot, AppError> {
                 manifest_path.display()
             )));
         };
-        let src_dir = crate_root.join("src");
-        let rust_files = collect_rust_files(&src_dir)?;
+
+        let mut source_root_set = BTreeSet::<PathBuf>::new();
+        for target in &package.targets {
+            let src_path = target.src_path.clone().into_std_path_buf();
+            if let Some(parent) = src_path.parent() {
+                source_root_set.insert(parent.to_path_buf());
+            }
+        }
+        if source_root_set.is_empty() {
+            source_root_set.insert(crate_root.join("src"));
+        }
+
+        let mut rust_file_set = BTreeSet::<PathBuf>::new();
+        for source_root in &source_root_set {
+            for rust_file in collect_rust_files(source_root)? {
+                rust_file_set.insert(rust_file);
+            }
+        }
+
+        let mut source_roots = source_root_set.into_iter().collect::<Vec<_>>();
+        source_roots.sort_by(|a, b| {
+            b.components()
+                .count()
+                .cmp(&a.components().count())
+                .then_with(|| a.cmp(b))
+        });
+        let rust_files = rust_file_set.into_iter().collect::<Vec<_>>();
+
         members.push(WorkspaceMember {
             name: package.name.to_string(),
             manifest_path,
             crate_root,
-            src_dir,
+            source_roots,
             rust_files,
         });
     }

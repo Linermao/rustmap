@@ -19,6 +19,12 @@ pub struct User {
     pub role: Role,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct UserId(pub u64);
+
+#[derive(Debug, Clone, Copy)]
+pub struct UserMarker;
+
 impl Entity for User {
     fn id(&self) -> u64 {
         self.id
@@ -28,6 +34,25 @@ impl Entity for User {
 impl Named for User {
     fn name(&self) -> &str {
         &self.name
+    }
+}
+
+impl User {
+    pub fn user_id(&self) -> UserId {
+        UserId(self.id)
+    }
+
+    pub fn is_admin(&self) -> bool {
+        matches!(self.role, Role::Admin)
+    }
+
+    pub fn tag(&self) -> String {
+        let uid = self.user_id();
+        format!("{}#{}", self.name(), uid.0)
+    }
+
+    pub fn report_line(&self) -> String {
+        self.tag()
     }
 }
 

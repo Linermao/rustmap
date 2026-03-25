@@ -14,6 +14,17 @@ const structMethodSchema = z
     name: z.string().min(1),
     source: z.enum(['inherent', 'trait']).optional(),
     trait_id: z.string().min(1).optional(),
+    method_id: z.string().min(1).optional(),
+  })
+  .passthrough()
+
+const structFieldSchema = z
+  .object({
+    name: z.string().min(1).optional(),
+    index: z.number().int().nonnegative().optional(),
+    visibility: z.string().min(1),
+    type_expr: z.string().min(1),
+    type_id: z.string().min(1).optional(),
   })
   .passthrough()
 
@@ -34,7 +45,7 @@ const enumVariantSchema = z
 
 const fnParamSchema = z
   .object({
-    name: z.string().min(1),
+    name: z.string().min(1).optional().nullable(),
     type_expr: z.string().min(1),
     type_id: z.string().min(1).optional(),
   })
@@ -54,6 +65,14 @@ const fnSignatureSchema = z
   })
   .passthrough()
 
+const traitMethodSchema = z
+  .object({
+    name: z.string().min(1),
+    receiver: z.string().min(1).optional(),
+    fn_signature: fnSignatureSchema,
+  })
+  .passthrough()
+
 export const rustItemSchema = z
   .object({
     id: z.string().min(1),
@@ -62,11 +81,19 @@ export const rustItemSchema = z
     container: z.string().min(1),
     file: z.string().min(1).optional(),
     span: spanSchema.optional(),
+    struct_shape: z.enum(['named', 'tuple', 'unit']).optional(),
+    struct_fields: z.array(structFieldSchema).optional(),
     methods: z.array(structMethodSchema).optional(),
     impl_details: z.array(implDetailSchema).optional(),
     enum_variants: z.array(enumVariantSchema).optional(),
-    trait_methods: z.array(z.string().min(1)).optional(),
+    trait_methods: z
+      .array(z.union([z.string().min(1), traitMethodSchema]))
+      .optional(),
     fn_signature: fnSignatureSchema.optional(),
+    owner_id: z.string().min(1).optional(),
+    owner_kind: z.string().min(1).optional(),
+    source: z.enum(['inherent', 'trait']).optional(),
+    trait_id: z.string().min(1).optional(),
   })
   .passthrough()
 
@@ -98,7 +125,7 @@ const graphNodeSchema = z
 
 const graphEdgeSchema = z
   .object({
-    kind: z.enum(['impl', 'use', 'inherit']),
+    kind: z.enum(['impl', 'use', 'inherit', 'call', 'contain']),
     from: z.string().min(1),
     to: z.string().min(1),
     source_context: z.string().min(1),

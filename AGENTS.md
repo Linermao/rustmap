@@ -28,9 +28,9 @@ Current phase constraints:
 
 ### JSON and UI
 - No `schemaVersion` field in Phase 0.
-- v1 relations include `impl`, `use`, and `inherit` (`call` deferred).
+- v1 relations include `impl`, `inherit`, `call`, and `contain`.
 - Frontend JSON upload validation is strict with explicit error messages.
-- v1 frontend interactions include selection, highlight, and basic filtering.
+- v1 frontend interactions include selection, highlight, basic filtering, and secondary call-subgraph exploration (depth-limited).
 - Initial performance target is small graphs (about <= 50 nodes).
 - Current frontend acceptance is desktop-first; mobile is not a release gate in this phase.
 
@@ -62,7 +62,7 @@ Owns:
 - Local JSON upload.
 - Strict contract validation and actionable error feedback.
 - Graph rendering with React Flow (`@xyflow`) + `d3-force`.
-- Core interactions: selection, highlight, basic filtering.
+- Core interactions: selection, highlight, basic filtering, and secondary call-subgraph exploration.
 
 Non-goals in current phase:
 - Backend API.
@@ -82,9 +82,16 @@ Current JSON shape (Phase 1):
 - Nested `crates/modules/items` is the human-readable source-oriented view.
 - `graph_index` is the frontend-optimized view with minimal node payload (`id`, `kind`, `label`) plus `edges`, `by_kind`, `by_container`, `by_edge_kind`.
 - `graph_index.edges` must include `source_context` for UI styling and legend grouping.
+- `use` imports are not emitted as graph edges.
+- Type-reference relations are emitted as `contain` edges.
+- `graph_index` must include `method` nodes for impl methods.
 - Enum items must include `enum_variants`.
+- Struct items must include `struct_shape` (`named|tuple|unit`) and `struct_fields` (`name?`, `index?`, `visibility`, `type_expr`, `type_id?`).
 - Struct items with trait implementations must include method source mapping (`source=inherent|trait` and `trait_id` when trait-based).
+- Struct method entries must include `method_id` that points to a graph `method` node.
+- Trait items must include `trait_methods` with `name`, optional `receiver`, and `fn_signature` (params/return with resolved `type_id` when available).
 - Free function items must include `fn_signature` (params and return type with resolved `type_id` when available).
+- Method items must include `owner_id`, `owner_kind`, `source`, `trait_id?`, and `fn_signature`.
 - `warnings` entries must include `severity` (`warn` in current phase).
 
 ## Development Workflow Gates
